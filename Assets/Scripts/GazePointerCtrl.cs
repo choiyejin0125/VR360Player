@@ -1,0 +1,98 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.Video;
+
+//카메라 시선을 처리하기 위한 기능
+public class GazePointerCtrl : MonoBehaviour
+{
+    public Transform uiCanvas; //일정 시간 동안 시선이 머무는 것을 보여주기 위한 UI
+    public Image gazeImg; //시선이 머무는 동안 변화를 표현하기 위한 UI image컴포넌트
+
+    Vector3 defaultScale; //UI기본 스케일을 저장해두기 위한 값
+    public float uiScaleVal = 1.0f; //ui카메라가 1m일때 비율율
+
+    bool isHitObj; //인터렉션이 일어나는 오브젝트에 시선이 닿아있으면 트루, 닿지않으면 펄스
+    GameObject prevHitObj; // 이전 프레임의 시선이 머물렀던 오브젝트 정보를 담기 위한 변수
+    GameObject curHitObj; // 현재재 프레임의 시선이 머물렀던 오브젝트 정보를 담기 위한 변수
+    float curGazeTime=0; //시선이 머무르는 시간을 저장하기 위한 변수수
+    public float gazeChargeTime=3f; //시선이 머문 시간을 체크하기 위한 기준 시간 3초초
+    void Start()
+    {
+        
+        defaultScale = uiCanvas.localScale;//오브젝트가 갖는 기본 스케일 값
+        curGazeTime=0; //시선을 유지하는지 체크하기 위한 변수 초기화
+    }
+
+    void Update()
+    {
+        //캔버스 오브젝트의 스케일을 거리에 따라 조절한다
+        //1. 카메라를 기준으로 전방 방향의 좌표를 구한다
+        Vector3 dir = transform.TransformPoint(Vector3.forward);
+        //2.카메라를 기준으로 전방의 레이를 설정한다
+        Ray ray = new Ray(transform.position, dir);
+        RaycastHit hitInfo;//히트된 오브젝트의 정보를 담는다
+        //3.레이에 부딪힌 경우에는 거리 값을 이용해 uiCanvas의 크기를 조절한다
+        if(Physics.Raycast(ray, out hitInfo))
+        {
+            uiCanvas.localScale=defaultScale*uiScaleVal*hitInfo.distance;
+            uiCanvas.position=transform.forward*hitInfo.distance;
+            if(hitInfo.transform.tag=="GazeObj")
+            {
+                isHitObj=true;
+            }
+            curHitObj=hitInfo.transform.gameObject;
+        }else //4.아무것도 부딪히지 않으면 기본 스케일 값으로 uiCanvas의 크기를 조절한다
+        {
+            uiCanvas.localScale=defaultScale*uiScaleVal;
+            uiCanvas.position=transform.position+dir;
+        }
+        //5.uiCanvas가 항상 카메라 오브젝트를 바라보게 한다
+        uiCanvas.forward=transform.forward*-1;
+        //GazeObj에 레이가 닿았을 때 실행
+        if(isHitObj)
+        {
+            if (curHitObj == prevHitObj) //현재 프레임과 이전 프레임의 오브젝트가 같아야 시간 증가
+            {
+                //인터렉션이 발생해야 하는 오브젝트에 시선이 고정돼 있다면 시간 증가
+                curGazeTime += Time.deltaTime;
+            } else
+            {
+                //이전 프레임의 영상 정보를 업데이트한다
+                prevHitObj = curHitObj;
+            } 
+            HitObjChecker(curHitObj,true);
+        }else //시선이 벗어났거나 GazeObj가 아니라면 시간을 초기화
+        {
+            if(prevHitObj != null)
+            {
+                HitObjChecker(prevHitObj, false);
+                prevHitObj = null;
+            }
+            curGazeTime=0;
+            
+        }
+        //시선이 머문 시간을 0과 최댓값 사이로 한다
+        curGazeTime=Mathf.Clamp(curGazeTime,0,gazeChargeTime);
+        //ui image의 fillAmount를 업데이트한다
+        gazeImg.fillAmount = curGazeTime / gazeChargeTime;
+
+        isHitObj=false; //모든 처리를 끝내면 isHitObj를 false로 한다
+        curHitObj=null; // curHitObj 정보를 지운다
+    }
+    void HitObjChecker(GameObject hitObj, bool isActive)
+    {
+        if(hitObj.GetComponent<VideoPlayer>())
+        {  
+            if(isActive)
+            {
+                hitObj.GetComponent<VideoFrame>().CheckVideoFrame(true);
+            }
+
+        }else
+        {
+            hitObj.GetComponent<VideoFrame>().CheckVideoFrame(false);
+        }
+    }
+}
